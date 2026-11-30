@@ -8,6 +8,7 @@ import { useDashboard } from "@/components/DashboardProvider";
 import { DemoTrigger } from "@/components/DemoTrigger";
 import { LeadsTable } from "@/components/LeadsTable";
 import { PageHeader, RefreshButton } from "@/components/PageHeader";
+import { Referrals } from "@/components/Referrals";
 import { ReviveMode } from "@/components/ReviveMode";
 import { StatsRow } from "@/components/StatsRow";
 import { hasFeature } from "@/config/shops";
@@ -37,6 +38,15 @@ export function DialerView() {
     <>
       <PageHeader title="Power Dialer" subtitle="Dial your leads back to back · you only talk to people who answer" />
       <Dialer />
+    </>
+  );
+}
+
+export function ReferralsView() {
+  return (
+    <>
+      <PageHeader title="Referrals" subtitle="Friends referred by your customers · counted once the job is done and paid" actions={<RefreshButton />} />
+      <Referrals />
     </>
   );
 }

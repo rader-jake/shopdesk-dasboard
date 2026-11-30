@@ -46,6 +46,8 @@ export const SHOPS: Record<string, Shop> = defineShops({
       // Click-to-call and the power dialer ring Jordy's cell (JORDY_PHONE on the backend).
       "voice",
       "dialer",
+      // Friend-referral tracking; the backend routes are scoped to Pure Vision Tints.
+      "referrals",
     ],
     calendarId: "primary",
     phone: "(832) 741-1485",

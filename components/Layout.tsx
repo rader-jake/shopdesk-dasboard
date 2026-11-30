@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, MessageSquare, Phone, PhoneCall, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, Gift, MessageSquare, Phone, PhoneCall, Users, type LucideIcon } from "lucide-react";
 import { useDashboard } from "@/components/DashboardProvider";
 import { hasFeature } from "@/config/shops";
 import type { Feature } from "@/config/types";
@@ -45,6 +45,7 @@ export function Layout({ children }: { children: ReactNode }) {
       { href: `${base}/dialer`, label: "Power Dialer", short: "Dialer", icon: PhoneCall, feature: "dialer" },
       { href: `${base}/schedule`, label: "Schedule", short: "Schedule", icon: CalendarDays, feature: "schedule" },
       { href: `${base}/leads`, label: "Leads", short: "Leads", icon: Users, feature: "leads" },
+      { href: `${base}/referrals`, label: "Referrals", short: "Referrals", icon: Gift, feature: "referrals" },
     ] satisfies NavItem[]
   ).filter((item) => hasFeature(shop, item.feature));
 

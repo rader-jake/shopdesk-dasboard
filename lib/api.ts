@@ -1,4 +1,4 @@
-import type { CalendarEvent, CallLog, DialerSession, Lead, LeadNote, Message } from "@/lib/types";
+import type { CalendarEvent, CallLog, CustomerHit, DialerSession, Lead, LeadNote, Message, ReferralCustomer, ReferralOverview } from "@/lib/types";
 
 /**
  * Backend base URL. Override with NEXT_PUBLIC_API_URL (build-time) to point a local
@@ -264,4 +264,36 @@ export async function addNote(secret: string, input: AddNoteInput): Promise<Lead
 
 export function deleteNote(secret: string, noteId: number): Promise<void> {
   return post<{ success: boolean }>("/admin/delete-note", { secret, note_id: noteId }).then(() => undefined);
+}
+
+// ── Referrals (staff only; the backend checks the secret on every call) ─────────
+
+export async function getReferralOverview(secret: string): Promise<ReferralOverview> {
+  return post<ReferralOverview>("/admin/referrals/overview", { secret });
+}
+
+export async function getReferralCustomer(secret: string, phone: string): Promise<ReferralCustomer> {
+  return post<ReferralCustomer>("/admin/referrals/customer", { secret, phone });
+}
+
+export async function searchReferralCustomers(secret: string, query: string): Promise<CustomerHit[]> {
+  const data = await post<{ customers?: CustomerHit[] }>("/admin/referrals/search", { secret, q: query });
+  return data.customers ?? [];
+}
+
+export function attributeReferral(secret: string, referrerPhone: string, leadId: number): Promise<void> {
+  return post<{ success?: boolean }>("/admin/referrals/attribute", { secret, referrer_phone: referrerPhone, lead_id: leadId }).then(() => undefined);
+}
+
+export function voidReferral(secret: string, leadId: number): Promise<void> {
+  return post<{ success?: boolean }>("/admin/referrals/void", { secret, lead_id: leadId, reason: "voided by staff" }).then(() => undefined);
+}
+
+/** Marks the job done with the total the customer paid (deposit included). Counts the referral, once. */
+export function completeAppointment(secret: string, leadId: number, amount: number): Promise<{ referral_counted: boolean }> {
+  return post<{ referral_counted: boolean }>("/admin/complete-appointment", { secret, lead_id: leadId, amount });
+}
+
+export function importReferralCustomers(secret: string, customers: { name: string; phone: string }[]): Promise<{ added: number; skipped: number; created: number }> {
+  return post<{ added: number; skipped: number; created: number }>("/admin/referrals/import-customers", { secret, customers });
 }

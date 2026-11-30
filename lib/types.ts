@@ -88,3 +88,63 @@ export type LeadStatus =
   | "dead"
   | "opted_out"
   | "calling";
+
+// ── Referrals ─────────────────────────────────────────────────────────────────
+
+export type ReferralStatus = "pending" | "completed" | "void";
+
+export interface ReferralRow {
+  id: number;
+  code: string;
+  referrer_phone: string;
+  referred_phone: string;
+  referred_lead_id: number | null;
+  status: ReferralStatus;
+  source: "link" | "code" | "admin";
+  discount_cents: number;
+  revenue_cents: number | null;
+  completed_at: string | null;
+  void_reason: string | null;
+  created_at: string;
+  referrer_name: string | null;
+  referred_name: string | null;
+}
+
+export interface ReferralSummary {
+  total: number;
+  pending: number;
+  completed: number;
+  void: number;
+  revenue_cents: number;
+  discount_redeemed_cents: number;
+  discount_pending_cents: number;
+}
+
+export interface ReferralTopReferrer {
+  phone: string;
+  name: string | null;
+  referrals: number;
+  completed: number;
+  revenue_cents: number;
+}
+
+export interface ReferralOverview {
+  summary: ReferralSummary;
+  top_referrers: ReferralTopReferrer[];
+  referrals: ReferralRow[];
+}
+
+export interface ReferralCustomer {
+  phone: string;
+  name: string | null;
+  is_customer: boolean;
+  code: string | null;
+  link: string | null;
+  made: ReferralRow[];
+  referred_by: ReferralRow | null;
+}
+
+export interface CustomerHit {
+  name: string | null;
+  phone: string;
+}

@@ -13,7 +13,8 @@ export type Feature =
   | "notes"
   | "demoTrigger"
   | "voice"
-  | "dialer";
+  | "dialer"
+  | "referrals";
 
 /** Fonts the app knows how to load (see lib/fonts.ts). A typo here is a compile error. */
 export type FontName =
