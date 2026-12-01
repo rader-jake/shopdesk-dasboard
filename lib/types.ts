@@ -148,3 +148,13 @@ export interface CustomerHit {
   name: string | null;
   phone: string;
 }
+
+export interface PastCustomer {
+  phone: string;
+  name: string | null;
+  created_at: string;
+  code: string | null;
+  link: string | null;
+  /** Friends this person has referred (pending + completed). */
+  referrals: number;
+}

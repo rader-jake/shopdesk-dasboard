@@ -1,4 +1,4 @@
-import type { CalendarEvent, CallLog, CustomerHit, DialerSession, Lead, LeadNote, Message, ReferralCustomer, ReferralOverview } from "@/lib/types";
+import type { CalendarEvent, CallLog, CustomerHit, DialerSession, Lead, LeadNote, Message, PastCustomer, ReferralCustomer, ReferralOverview } from "@/lib/types";
 
 /**
  * Backend base URL. Override with NEXT_PUBLIC_API_URL (build-time) to point a local
@@ -281,8 +281,14 @@ export async function searchReferralCustomers(secret: string, query: string): Pr
   return data.customers ?? [];
 }
 
-export function attributeReferral(secret: string, referrerPhone: string, leadId: number): Promise<void> {
-  return post<{ success?: boolean }>("/admin/referrals/attribute", { secret, referrer_phone: referrerPhone, lead_id: leadId }).then(() => undefined);
+/** Credit a referral to a lead that already exists, or to a friend who isn't in the system yet (a lead is created; no text is sent). */
+export function attributeReferral(
+  secret: string,
+  referrerPhone: string,
+  target: { leadId: number } | { friend: { name: string; phone: string } },
+): Promise<void> {
+  const body = "leadId" in target ? { lead_id: target.leadId } : { friend: target.friend };
+  return post<{ success?: boolean }>("/admin/referrals/attribute", { secret, referrer_phone: referrerPhone, ...body }).then(() => undefined);
 }
 
 export function voidReferral(secret: string, leadId: number): Promise<void> {
@@ -296,4 +302,13 @@ export function completeAppointment(secret: string, leadId: number, amount: numb
 
 export function importReferralCustomers(secret: string, customers: { name: string; phone: string }[]): Promise<{ added: number; skipped: number; created: number }> {
   return post<{ added: number; skipped: number; created: number }>("/admin/referrals/import-customers", { secret, customers });
+}
+
+export async function listPastCustomers(secret: string): Promise<PastCustomer[]> {
+  const data = await post<{ customers?: PastCustomer[] }>("/admin/referrals/past-customers", { secret });
+  return data.customers ?? [];
+}
+
+export function removePastCustomer(secret: string, phone: string): Promise<void> {
+  return post<{ success?: boolean }>("/admin/referrals/remove-past-customer", { secret, phone }).then(() => undefined);
 }

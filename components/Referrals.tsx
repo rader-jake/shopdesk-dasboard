@@ -17,12 +17,14 @@ import {
   getReferralCustomer,
   getReferralOverview,
   importReferralCustomers,
+  listPastCustomers,
+  removePastCustomer,
   searchReferralCustomers,
   voidReferral,
 } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { fmtDate, fmtPhone } from "@/lib/format";
-import type { CustomerHit, Lead, ReferralCustomer, ReferralOverview, ReferralRow, ReferralStatus } from "@/lib/types";
+import type { CustomerHit, Lead, PastCustomer, ReferralCustomer, ReferralOverview, ReferralRow, ReferralStatus } from "@/lib/types";
 
 const inputCls =
   "w-full rounded-xl border border-line bg-surface2 px-3.5 py-3 text-base outline-none transition placeholder:text-muted/60 focus:border-accent/50";
@@ -224,7 +226,7 @@ export function Referrals() {
         )}
       </section>
 
-      <ImportPastCustomers onDone={load} />
+      <ImportPastCustomers onDone={load} onOpen={setCustomerPhone} />
 
       <CustomerModal phone={customerPhone} onClose={() => setCustomerPhone(null)} />
       <CompleteModal
@@ -537,8 +539,14 @@ function CreditBody({ onClose, onDone }: { onClose: () => void; onDone: () => Pr
   const [referrer, setReferrer] = useState<CustomerHit | null>(null);
   const [term, setTerm] = useState("");
   const [lead, setLead] = useState<Lead | null>(null);
+  const [newFriend, setNewFriend] = useState(false);
+  const [friendName, setFriendName] = useState("");
+  const [friendPhone, setFriendPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const friendReady = friendName.trim().length > 1 && last10(friendPhone).length === 10;
+  const ready = !!referrer && (newFriend ? friendReady : !!lead);
 
   const matches = useMemo(() => {
     const t = term.trim().toLowerCase();
@@ -550,11 +558,15 @@ function CreditBody({ onClose, onDone }: { onClose: () => void; onDone: () => Pr
   }, [leads, term]);
 
   const submit = async () => {
-    if (!referrer || !lead) return;
+    if (!referrer || !ready) return;
     setBusy(true);
     setError(null);
     try {
-      await attributeReferral(shop.adminSecret, referrer.phone, lead.id);
+      await attributeReferral(
+        shop.adminSecret,
+        referrer.phone,
+        newFriend ? { friend: { name: friendName.trim(), phone: friendPhone } } : { leadId: lead!.id },
+      );
       toast("Referral credited");
       await onDone();
       await refresh();
@@ -584,8 +596,25 @@ function CreditBody({ onClose, onDone }: { onClose: () => void; onDone: () => Pr
       </div>
 
       <div>
-        <div className={labelCls}>2. Which booking is the friend’s?</div>
-        {lead ? (
+        <div className={labelCls}>2. Who is the friend?</div>
+        {newFriend ? (
+          <div className="space-y-2.5">
+            <input value={friendName} onChange={(e) => setFriendName(e.target.value)} className={inputCls} placeholder="Friend’s name" aria-label="Friend’s name" />
+            <input
+              value={friendPhone}
+              onChange={(e) => setFriendPhone(e.target.value)}
+              className={inputCls}
+              type="tel"
+              inputMode="tel"
+              placeholder="Friend’s phone number"
+              aria-label="Friend’s phone number"
+            />
+            <p className="text-xs text-muted">We’ll add them as a lead. No text is sent to them.</p>
+            <button onClick={() => setNewFriend(false)} className="text-xs text-muted hover:text-text">
+              ← Pick from existing leads instead
+            </button>
+          </div>
+        ) : lead ? (
           <div className="flex items-center justify-between rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm">
             <span className="font-semibold">
               {lead.lead_name || "Lead"} <span className="font-normal text-muted">{fmtPhone(lead.lead_phone)}</span>
@@ -611,12 +640,15 @@ function CreditBody({ onClose, onDone }: { onClose: () => void; onDone: () => Pr
                 ))}
               </div>
             )}
+            <button onClick={() => setNewFriend(true)} className="mt-2.5 text-sm text-accent hover:underline">
+              Not in the list? Add them by name and phone
+            </button>
           </>
         )}
       </div>
 
       {error && <Notice>{error}</Notice>}
-      <Button variant="primary" className="w-full" disabled={busy || !referrer || !lead} onClick={() => void submit()}>
+      <Button variant="primary" className="w-full" disabled={busy || !ready} onClick={() => void submit()}>
         {busy ? "Saving…" : "Credit referral"}
       </Button>
       <p className="text-xs text-muted">
@@ -626,13 +658,34 @@ function CreditBody({ onClose, onDone }: { onClose: () => void; onDone: () => Pr
   );
 }
 
-// ─── One-time import of customers from before this system ────────────────────
-function ImportPastCustomers({ onDone }: { onDone: () => Promise<void> }) {
+// ─── Customers from before this system (they can refer friends) ──────────────
+function ImportPastCustomers({ onDone, onOpen }: { onDone: () => Promise<void>; onOpen: (phone: string) => void }) {
   const { shop } = useDashboard();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [list, setList] = useState<PastCustomer[] | null>(null);
+  const [removing, setRemoving] = useState<PastCustomer | null>(null);
+
+  const loadList = useCallback(async () => {
+    try {
+      setList(await listPastCustomers(shop.adminSecret));
+    } catch {
+      setList([]);
+    }
+  }, [shop.adminSecret]);
+
+  useEffect(() => {
+    if (!open || list) return;
+    let cancelled = false;
+    listPastCustomers(shop.adminSecret)
+      .then((l) => !cancelled && setList(l))
+      .catch(() => !cancelled && setList([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, list, shop.adminSecret]);
 
   const parse = () =>
     text
@@ -651,8 +704,13 @@ function ImportPastCustomers({ onDone }: { onDone: () => Promise<void> }) {
     setBusy(true);
     try {
       const res = await importReferralCustomers(shop.adminSecret, rows);
-      toast(`${res.added} added${res.skipped ? `, ${res.skipped} skipped (duplicates or bad numbers)` : ""}`);
+      toast(
+        res.added
+          ? `${res.added} past customer${res.added === 1 ? "" : "s"} added. They can refer friends now — see the list below.`
+          : "Nothing new added (already listed, or the number wasn’t valid).",
+      );
       setText("");
+      await loadList();
       await onDone();
     } catch (e) {
       toast(errMsg(e, "Import failed"), "error");
@@ -661,30 +719,91 @@ function ImportPastCustomers({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
 
+  const doRemove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    try {
+      await removePastCustomer(shop.adminSecret, removing.phone);
+      toast(`${removing.name || fmtPhone(removing.phone)} removed`);
+      setRemoving(null);
+      await loadList();
+      await onDone();
+    } catch (e) {
+      toast(errMsg(e, "Couldn’t remove them"), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className={cardCls}>
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-5 py-3 text-left" aria-expanded={open}>
-        <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Add past customers</span>
+        <span className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Past customers (from before ShopDesk)</span>
         <ChevronDown className={cn("size-4 text-muted transition", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="space-y-3 border-t border-line p-5">
+        <div className="space-y-4 border-t border-line p-5">
           <p className="text-sm text-muted">
-            Customers from before ShopDesk can refer friends too, and won’t count as new if they book again. Paste one per line, like{" "}
-            <span className="text-text">Mike Smith 713-555-0100</span>.
+            Add people who were <span className="text-text">already your customers</span> so they get a referral link of their own. They also won’t count as new if they book again.
           </p>
+          <div className="rounded-xl border border-accent/25 bg-accent/10 px-4 py-3 text-sm">
+            <span className="font-semibold">Adding someone a customer referred?</span> Don’t add them here, or they’d lose the $20 discount. Use{" "}
+            <span className="font-semibold">Credit a referral manually</span> above instead.
+          </div>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            rows={6}
+            rows={4}
             className={cn(inputCls, "font-mono text-sm")}
             placeholder={"Mike Smith 713-555-0100\nAna Lopez, (832) 555-0111"}
+            aria-label="Past customers, one per line"
           />
           <Button variant="primary" disabled={busy || parse().length === 0} onClick={() => void submit()}>
-            {busy ? "Importing…" : `Import ${parse().length || ""} customers`}
+            {busy ? "Working…" : `Add ${parse().length || ""} past customer${parse().length === 1 ? "" : "s"}`}
           </Button>
+
+          <div>
+            <div className={labelCls}>Added so far ({list?.length ?? "…"})</div>
+            {list && list.length === 0 ? (
+              <div className="text-sm text-muted">No past customers added yet.</div>
+            ) : (
+              <ul className="overflow-hidden rounded-xl border border-line">
+                {(list ?? []).map((c) => (
+                  <li key={c.phone} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
+                    <span className="min-w-[8rem] flex-1 truncate">
+                      <span className="font-semibold">{c.name || "Customer"}</span> <span className="text-muted">{fmtPhone(c.phone)}</span>
+                    </span>
+                    <span className="font-mono text-xs tracking-widest text-muted">{c.code}</span>
+                    <span className="text-xs text-muted">{c.referrals} referred</span>
+                    <Button size="sm" onClick={() => onOpen(c.phone)}>
+                      Link
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={() => setRemoving(c)}>
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
+      <ConfirmDialog
+        open={!!removing}
+        title="Remove this past customer?"
+        confirmLabel="Remove"
+        danger
+        busy={busy}
+        onConfirm={() => void doRemove()}
+        onCancel={() => setRemoving(null)}
+      >
+        {removing && (
+          <>
+            {removing.name || fmtPhone(removing.phone)} will no longer count as an existing customer, so they’d qualify as new again.
+            {removing.referrals > 0 ? " Their link keeps working because they’ve already referred people." : " Their referral link stops working."}
+          </>
+        )}
+      </ConfirmDialog>
     </section>
   );
 }
